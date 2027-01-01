@@ -1,0 +1,11 @@
+import 'dotenv/config';
+import express from 'express';
+import OpenAI from 'openai';
+import {rateLimit} from 'express-rate-limit';
+const app=express(),port=Number(process.env.PORT||3000);
+app.use(express.json({limit:'20kb'}));app.use(rateLimit({windowMs:60000,limit:20,standardHeaders:'draft-7',legacyHeaders:false}));
+const ai=process.env.OPENAI_API_KEY?new OpenAI({apiKey:process.env.OPENAI_API_KEY}):null;
+const roles={guide:'종합 안내자',teacher:'평생교육 선생님',agriculture:'농업·자연 전문가',cooking:'요리·영양 안내자',builder:'건축·도시 설계자',science:'과학·유전학 연구자',medical:'건강·응급처치 교육자',art:'미술·패션·공예 멘토',law:'법률·행정 기초 안내자',finance:'금융·기업 교육자',myth:'신화·마법 이야기꾼',nature:'동물·생태 해설자',video:'영상 촬영 감독'};
+app.get('/api/health',(_q,r)=>r.json({ok:true,aiConfigured:Boolean(ai)}));
+app.post('/api/ai/chat',async(req,res)=>{const {message,role='guide',playerContext={}}=req.body||{};if(typeof message!=='string'||!message.trim()||message.length>1000)return res.status(400).json({error:'message must be 1-1000 chars'});if(!ai)return res.status(503).json({error:'OPENAI_API_KEY is not configured'});const safety='한국어로 친절하게 단계별 설명을 한다. 의료·법률·금융·건축·안전 분야에서는 교육용 일반정보만 제공하며 전문가 판단을 대신하지 않는다. 응급상황은 대한민국 119와 의료진 안내가 우선이다. 현실과 판타지를 구분한다.';try{const out=await ai.responses.create({model:process.env.OPENAI_MODEL||'gpt-6.3-astra',instructions:'너는 ETERNAL COSMOS 게임의 '+(roles[role]||roles.guide)+'다. '+safety+' 플레이어 진행 상태: '+JSON.stringify({level:Number(playerContext.level)||1,discovered:Array.isArray(playerContext.discovered)?playerContext.discovered.slice(0,20):[]}),input:message,max_output_tokens:500});res.json({reply:out.output_text||'답변을 만들지 못했습니다.'})}catch(e){console.error('AI request failed',e?.status||e?.message);res.status(502).json({error:'AI service request failed'})}});
+app.use(express.static(new URL('../',import.meta.url).pathname));app.listen(port,()=>console.log('ETERNAL COSMOS at http://localhost:'+port));
